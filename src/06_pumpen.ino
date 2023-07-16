@@ -156,6 +156,10 @@ int switch_pumpe_funk(int newState, int laufzeit) // pumpe ein- oder aus
     else
     {
         conrad_rsl_switch_code(RSL2, AUS); // Dosen-Label RSL2
+        delay(1500);
+        conrad_rsl_switch_code(RSL2, AUS); // Dosen-Label RSL2
+        delay(1500); 
+        conrad_rsl_switch_code(RSL2, AUS); // Dosen-Label RSL2      
         st_funk_pumpe = OFF;
         tfunk_stop = 4000;
         WriteToDatabase("WASSER", "FUNK-PUMPE RSL2 AUSGESCHALTET ");

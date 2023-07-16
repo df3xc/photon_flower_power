@@ -344,6 +344,13 @@ void loop()
     slow_counter++;
   } 
 
+  if ((slow_counter % 30 ) == 0) // every minute
+  {
+    sprintf(buffer,"check watercontrol");
+    Particle.publish("waterControl", buffer, PRIVATE);
+    delay(500);
+  }
+
   if (slow_counter > 150) // once per 5 minutes
   {
 
@@ -495,15 +502,11 @@ void printSlowStatus()
   getSleepTime(55); // time to wake up at minute = 55
 
   println(" Photon HW ID ", hwID);
-    Particle.subscribe("particle/device/name", deviceNameHandler);
-    Particle.publish("particle/device/name");
-  delay(500);
+  Particle.subscribe("particle/device/name", deviceNameHandler);
+  Particle.publish("particle/device/name");
 
   checkDontSleepPin();
   reportDontSleepPin();
-
-  sprintf(buffer,"check watercontrol");
-  Particle.publish("waterControl", buffer, PRIVATE);
 
   EEPROM.get(0, control);
 
@@ -592,28 +595,32 @@ void myWebHookHandler(const char *event, const char *data)
   // Handle the integration response
   println("Webhook received <" + String(data) + ">");
 
- EEPROM.get(0, control);
+  EEPROM.get(0, control);
 
   if (String(data).startsWith("off"))
   {
     WriteToDatabase("CONTROL", "WASSERSTAND : GIESSEN DEAKTIVIERT by WebHook");
+            delay(1500); 
+    WriteToWaterControl ("done. Giessen deaktiviert.");  
     if(control.dontGiessen == 0)
     {
       control.dontGiessen = 1;
       EEPROM.put(0, control);
       WriteToDatabase("CONTROL", "setting stored in EEPROM");
+
     }
   }
 
   if (String(data).startsWith("on"))
   {
     WriteToDatabase("CONTROL", "WASSERSTAND : GIESSEN AKTIVIERT by WebHook");
-
+            delay(1500); 
+    WriteToWaterControl ("done. Giessen aktiviert."); 
     if (control.dontGiessen == 1)
     {    
       control.dontGiessen = 0;
       EEPROM.put(0, control);
-      WriteToDatabase("CONTROL", "setting stored in EEPROM");      
+      WriteToDatabase("CONTROL", "setting stored in EEPROM"); 
     }
 
   }
@@ -621,29 +628,58 @@ void myWebHookHandler(const char *event, const char *data)
   if (String(data).startsWith("sleep_off"))
   {
     WriteToDatabase("CONTROL", "SLEEP disabled by WebHook");
-
+            delay(1500); 
+    WriteToWaterControl ("done. Sleep is disabled."); 
     if (control.dontSleepSW == 0)
     {
       control.dontSleepSW = 1;
       EEPROM.put(0, control);
       WriteToDatabase("CONTROL", "setting stored in EEPROM");      
-    }
+      }
 
   }
 
   if (String(data).startsWith("sleep_on"))
   {
     WriteToDatabase("CONTROL", "SLEEP enabled by WebHook");   
-
+            delay(1500); 
+    WriteToWaterControl ("done. Sleep is enabled."); 
     if (control.dontSleepSW == 1)
     {
       control.dontSleepSW = 0;
       EEPROM.put(0, control);
-      WriteToDatabase("CONTROL", "setting stored in EEPROM");      
+      WriteToDatabase("CONTROL", "setting stored in EEPROM");  
     }
 
   }
 
+  if (String(data).startsWith("100sec"))
+  {
+    WriteToDatabase("CONTROL", "100sec set by WebHook");   
+            delay(1500); 
+    WriteToWaterControl ("done. 100sec stored."); 
+    if (control.pumpe_count_down != 100)
+    {
+      control.pumpe_count_down = 100;
+      EEPROM.put(0, control);
+      WriteToDatabase("CONTROL", "100sec stored in EEPROM"); 
+    }
+
+  }
+
+  if (String(data).startsWith("80sec"))
+  {
+    WriteToDatabase("CONTROL","80sec set by WebHook");   
+            delay(1500); 
+    WriteToWaterControl ("done. 80sec stored.");           
+    if (control.pumpe_count_down != 80)
+    {
+      control.pumpe_count_down = 80;
+      EEPROM.put(0, control);
+      WriteToDatabase("CONTROL", "80sec stored in EEPROM");   
+    }
+
+  }
 
 }
 /*---------------------------------------------------------------------

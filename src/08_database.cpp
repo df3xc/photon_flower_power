@@ -54,7 +54,7 @@ void WriteToDatabase ( char* status,  char* option, int data)
 /*---------------------------------------------------------------------
 Write to my database at www.carstenlueck.de
 ---------------------------------------------------------------------*/
-void WriteToWaterControl ()
+void WriteToWaterControl (char* command)
 {
     if (Particle.connected() == false)
     {
@@ -62,14 +62,14 @@ void WriteToWaterControl ()
         return;
     }
   
-    sprintf(buffer,"hallo");
+    sprintf(buffer,"{\"control\":\"%s\"}", command);
 
 #ifdef debug_db   
     Serial.printlnf(buffer);
 #endif
 
-    Particle.publish("waterControl", buffer, PRIVATE);
-    println("publish watercontrol");
+    Particle.publish("waterCommand", buffer, PRIVATE);
+    println("publish waterCommand");
     delay(2000);
 }
 
