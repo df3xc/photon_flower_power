@@ -2,7 +2,7 @@
 #ifndef _funk_x
 #define _funk_x
 
-#define SW_VERSION 42
+#define SW_VERSION 2025
 
 #define ON 1
 #define OFF 0
@@ -18,7 +18,7 @@
 #define MAX_NACHFUELL_REPETITIONS    5  // so oft wird die Reserve Pumpe eingeschaltet.
 #define FUNK_PUMPE_LAUFZEIT  12         // sekunden
 
-void myWebHookHandler(const char *event, const char *data);
+void myWebHookControlHandler(const char *event, const char *data);
 
 struct control_struct {
   unsigned int version;

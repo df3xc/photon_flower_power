@@ -63,7 +63,7 @@ void dispatchCommand(char c)
     case 'c':
     println(" Trigger webHook ");
     // Subscribe to the webHook integration response event
-    Particle.subscribe("hook-response/waterControl", myWebHookHandler, MY_DEVICES);
+    Particle.subscribe("hook-response/waterControl", myWebHookControlHandler, MY_DEVICES);
     sprintf(buffer, " read from watercontrol ");
     Particle.publish("waterControl", buffer, PRIVATE);
     //WriteToWaterControl ();

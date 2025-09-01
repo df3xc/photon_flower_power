@@ -33,6 +33,7 @@ SYSTEM_THREAD(ENABLED);
 //char auth[] = "2a5e74b8eebd444b8261b5d928ab77e6";  // old Blynk before June 2022 (Blynk v.0.6.1)
 //char auth[] = "Yb9r5XgNM5JWUJ69ga4plY81X8qLcjit";  // new Blynk since June 2022
 String hwID;
+char  device_name[50];
 
 int temp_in;
 int temp_out;
@@ -46,6 +47,7 @@ int new_level = 0;
 
 int fast_counter = 0;  // used by LOOP
 int slow_counter = 0;  // used by LOOP to trigger slow actions
+int v_slow_counter = 0;
 
 int tnow;        // Uhrzeit in Minuten (24*hour+minute)
 int tsec;        // sekunden
@@ -102,7 +104,6 @@ void init_control()
     control.pumpe_count_down = 90;
   }
 
-  control.reserve_repetitions = 0;
   control.version = 1;
   EEPROM.put(0, control);
 
@@ -136,7 +137,8 @@ void setup()
   hwID = System.deviceID();
   Serial.printlnf(hwID);
   
-  delay(7000);  // allow to connect to PARTICLE
+  delay(9000);  // allow to connect to PARTICLE
+  delay(9000);  // allow to connect to PARTICLE
 
   WriteToDatabase("RESET", "#### SETUP/RESET Version ",SW_VERSION);
 
@@ -150,7 +152,7 @@ void setup()
     Particle.publish("particle/device/name");
 
     // Subscribe to the webHook integration response event
-    Particle.subscribe("hook-response/waterControl", myWebHookHandler, MY_DEVICES);
+    Particle.subscribe("hook-response/waterControl", myWebHookControlHandler);
     Particle.publish("waterControl", buffer, PRIVATE);
     }
     else
@@ -189,6 +191,32 @@ void setup()
 /*---------------------------------------------------------------------
 Sleep and Wakeup
 ---------------------------------------------------------------------*/
+
+
+void deep_sleep_now(int minutes)
+{
+
+   println(" *** PREPARE DEEP SLEEP NOW *** ");
+
+    // sollte nicht vorkommen, dass Pumpen noch laufen.
+    // Besser schalten wir die Pumpen hier trotzdem aus
+    st_main_pumpe = switch_pumpe_main(OFF, 0);
+    st_reserve_pumpe = switch_pumpe_reserve(OFF, 0);
+    st_funk_pumpe = switch_pumpe_funk(OFF, 0);
+
+    digitalWrite(DO_PUMPE_MAIN, 0);
+    digitalWrite(DO_PUMPE_RESERVE, 0);
+    WriteToDatabase("WASSER", "#### SLEEP Minutes #### : ", minutes);
+    delay(1000);
+
+    System.sleep(SLEEP_MODE_DEEP,60*minutes); // will reset device after wakeup
+
+    //System.sleep(D1, RISING, 60 * minutes); // no reset of device after wakeup
+
+
+}
+
+
 void sleep(int minutes)
 {
   if (minutes < 1)
@@ -238,7 +266,7 @@ void sleep(int minutes)
 
         // Subscribe to the integration response event
         Particle.subscribe("particle/device/name", deviceNameHandler);
-        Particle.subscribe("hook-response/waterControl", myWebHookHandler, MY_DEVICES);
+        Particle.subscribe("hook-response/waterControl", myWebHookControlHandler);
         delay(500);
         Particle.publish("particle/device/name");
         delay(500);
@@ -279,9 +307,12 @@ void sleep(int minutes)
 
     slow_counter = 0;
     fast_counter = 0;
+    v_slow_counter = 0;
   }
 }
-
+/**********************************************************************/
+/**********************************************************************/
+/**********************************************************************/
 /*---------------------------------------------------------------------
 The main loop runs forever
 ---------------------------------------------------------------------*/
@@ -290,11 +321,23 @@ void loop()
   unsigned long rf_code;
   int minutes;
   int utime;
+  int twait;
 
   fast_counter++;
   delay(10);
   tnow = getTime();
   utime = Time.now();
+
+  utime = Time.now();
+  twait = utime + 2;
+
+  while ( utime < twait)
+  {
+      utime = Time.now();
+      delay(100);
+  }
+  slow_counter++; 
+  Serial.printlnf(" tnow  %d slow_counter %d vslow_counter %d", Time.second(),slow_counter,v_slow_counter);
 
   // this is just to test a huge amout of sleep cycles
 
@@ -303,59 +346,49 @@ void loop()
   //   sleep(1);
   // }
 
-  if ((utime % 2) == 0) // every 2 seconds
-  {
-    slow_counter++; 
+  //if ((utime % 2) == 0) // every 2 seconds
+  //{
+
     BlumenGiessen(0, ts_giessen);    
     CountDown();
 
-    if (Time.minute() == 10)     // wir schlafen bis zur nächsten Stunde
+
+    if (Time.minute() == 10)     // wir gehen schlafen / sleep mode 
     {
-      if ((Time.hour() > 9) | (Time.hour() < 5))
+      if ((Time.hour() > 9) | (Time.hour() < 5))  // ab 10 Uhr schlafen wir 2 Stunden
       {
         sleep(60+getSleepTime(55));
       }
       else
       {
-        sleep(getSleepTime(55));
+        sleep(getSleepTime(55));  // zwischen 4 Uhr and 9 Uhr schlafen wir 1 Stunde
       }
     }
     myDelay(1);
-  }
+  //}
 
-  if ((slow_counter % 10) == 0) // every 20 seconds
+  if ((slow_counter % 20) == 0) // every 60 seconds
   {
     //WriteToDatabase ( "CONTROL", "counter1 ",slow_counter);  
-    printStatus();
+    if(strcmp("rainer",device_name) == 0)
+    {
+      Serial.println("yes, its is rainer");   
+    }
+
+  trigger_webhook_event();
+  Serial.println(" Device name :" + String(device_name));
+
     dontSleepHW = checkDontSleepPin();
-
-    if (tnow == (5*60 + 1))
-    {
-      conrad_rsl_switch_code(RSL4,0);
-      WriteToDatabase ( "CONTROL", "RSL4 abgeschaltet");      
-    }
-
-    if (tnow == (5*60 + 2))
-    {
-      conrad_rsl_switch_code(RSL4,1);
-      WriteToDatabase ( "CONTROL", "RSL4 eingeschaltet");     
-    }
-
-    slow_counter++;
+    printStatus();
   } 
 
-  if ((slow_counter % 30 ) == 0) // every minute
-  {
-    sprintf(buffer,"check watercontrol");
-    Particle.publish("waterControl", buffer, PRIVATE);
-    delay(500);
-  }
 
-  if (slow_counter > 150) // once per 5 minutes
+  if (slow_counter > 100) // once per 5 minutes
   {
-
     slow_counter = 0;
+    v_slow_counter ++;
     printSlowStatus();
+    delay(500); 
 
     if (tnow > (22*60) + 30)
     {
@@ -363,9 +396,28 @@ void loop()
     }
 
   }
+
+  if (v_slow_counter > 12 ) // every 60 minutes 
+  {
+    if(strcmp("rainer",device_name) == 0)
+    {
+      Serial.println(" yes, its is rainer");   
+      deep_sleep_now(120);
+    }
+  }
  
 } // loop
 
+
+
+void trigger_webhook_event()
+
+{
+    /* trigger the next web hook response / publish is needed ! */
+    Particle.subscribe("hook-response/waterControl", myWebHookControlHandler);
+    sprintf(buffer,"check webHook watercontrol");
+    Particle.publish("waterControl", buffer, PRIVATE);
+}
 
 void myDelay ( int seconds)
 {
@@ -430,6 +482,8 @@ void readAdcChannels()
 
 #pragma endregion
 
+
+
 /*---------------------------------------------------------------------
 print status infos
 ---------------------------------------------------------------------*/
@@ -437,6 +491,8 @@ void printStatus()
 {
   bool wifiReady;
   bool cloudReady;
+
+  Serial.printlnf("### STATUS ### ");
 
   wifiReady = WiFi.ready();
   cloudReady = Particle.connected();
@@ -451,13 +507,11 @@ void printStatus()
 
    if (AiPumpeMain > 1000)
     {
-      Serial.printlnf(" AiPumpeMain    : %d [mV]", AiPumpeMain);
       WriteToDatabase("ADC", "AiPumpeMain    [mV] : ", AiPumpeMain);
     }
 
   if (AiPumpeReserve > 1000)
     {
-      Serial.printlnf(" AiPumpeReserve : %d [mV]", AiPumpeReserve);
       WriteToDatabase("ADC", "AiPumpeReserve [mV] : ", AiPumpeReserve);
     }  
 
@@ -465,7 +519,6 @@ void printStatus()
 
   if (st_main_pumpe == HIGH)
   {
-    println("MAIN Pumpe is ON");
     WriteToDatabase("STATUS", "MAIN Pumpe is ON ");
   }
 
@@ -473,19 +526,18 @@ void printStatus()
 
   if (st_reserve_pumpe == HIGH)
   {
-    println("RESERVE Pumpe ist ON");
     WriteToDatabase("STATUS", "RESERVE Pumpe is ON ");
   }
 
   if (st_funk_pumpe == ON)
   {
-    println("FUNK Pumpe ist ON");
     WriteToDatabase("STATUS", "FUNK Pumpe is ON ");
   }
 
 
   Serial.printlnf(" waterlevel: %d ", waterlevel);
   Serial.printlnf(" wifi=%s cloud=%s fast_counter=%d ", (wifiReady ? "on" : "off"), (cloudReady ? "on" : "off"), fast_counter);
+  Serial.printlnf("### STATUS END ### ");
 
 }
 
@@ -499,10 +551,13 @@ void printSlowStatus()
 
   timeStamp();
 
-  getSleepTime(55); // time to wake up at minute = 55
+  Serial.printlnf("### SLOW STATUS ### ");
 
+  getSleepTime(55); // time to wake up at minute = 55
+  println("### SLOW STATUS ### ");
   println(" Photon HW ID ", hwID);
-  Particle.subscribe("particle/device/name", deviceNameHandler);
+  //Particle.subscribe("particle/device/name", deviceNameHandler);
+  //delay(2000);
   Particle.publish("particle/device/name");
 
   checkDontSleepPin();
@@ -512,9 +567,6 @@ void printSlowStatus()
 
   println("version            : ", control.version);
   println("dontSleep          : ", control.dontSleepSW);
-  println("dontGiessen        : ", control.dontGiessen);
-  println("pumpe_count_down   : ", control.pumpe_count_down);
-  println("reserve_repetitions: ", control.reserve_repetitions);
 
   day = Time.weekday(); // North American implementation : Sunday is day number one, Monday is day numer two
   println("day of week        : ", day);
@@ -527,8 +579,6 @@ void printSlowStatus()
   waterlevel = ultra_sonic_measure();
   WriteToDatabase("WASSER","WASSERSTAND : ",waterlevel);
 
-  sprintf(buffer,"check watercontrol");
-  Particle.publish("waterControl", buffer, PRIVATE);
 
    if (control.dontGiessen == 1)
   {
@@ -548,7 +598,7 @@ void printSlowStatus()
 
   sprintf(timebuffer, "TEMP IN:%d OUT:%d", temp_in, temp_out);
   WriteToDatabase("CONTROL", timebuffer);
-  println(" ----------------------- ");
+  Serial.printlnf("### SLOW STATUS END ### ");
 }
 
 /*---------------------------------------------------------------------
@@ -584,103 +634,126 @@ void deviceNameHandler(const char *topic, const char *data)
 {
   println("received  : " + String(topic));
   println("received  : " + String(data));
+  sprintf(device_name,String(data));
+  Serial.println(" Device name :" + String(device_name));
   //WriteToDatabase("CONTROL", String(data));
 }
 
 // --------------------------------------------------------------
 //  called if response from table "control" is recieved
 // --------------------------------------------------------------
-void myWebHookHandler(const char *event, const char *data)
+void myWebHookControlHandler(const char *event, const char *data)
 {
   // Handle the integration response
-  println("Webhook received <" + String(data) + ">");
+  println("#### Webhook received <" + String(data) + ">");
 
   EEPROM.get(0, control);
 
   if (String(data).startsWith("off"))
   {
-    WriteToDatabase("CONTROL", "WASSERSTAND : GIESSEN DEAKTIVIERT by WebHook");
-            delay(1500); 
-    WriteToWaterControl ("done. Giessen deaktiviert.");  
     if(control.dontGiessen == 0)
     {
       control.dontGiessen = 1;
       EEPROM.put(0, control);
-      WriteToDatabase("CONTROL", "setting stored in EEPROM");
-
+      WriteToDatabase("WEBHOOK", "setting stored in EEPROM");
+      delay(1500);         
+      WriteToDatabase("WEBHOOK", "WASSERSTAND : GIESSEN DEAKTIVIERT by WebHook");
+      delay(1500); 
+      WriteToWaterControl ("done. Giessen deaktiviert.");  
+      println("done. Giessen deaktiviert");
     }
   }
 
   if (String(data).startsWith("on"))
   {
-    WriteToDatabase("CONTROL", "WASSERSTAND : GIESSEN AKTIVIERT by WebHook");
-            delay(1500); 
-    WriteToWaterControl ("done. Giessen aktiviert."); 
     if (control.dontGiessen == 1)
     {    
       control.dontGiessen = 0;
       EEPROM.put(0, control);
-      WriteToDatabase("CONTROL", "setting stored in EEPROM"); 
+      WriteToDatabase("WEBHOOK", "setting stored in EEPROM"); 
+      delay(1500);      
+      WriteToDatabase("WEBHOOK", "WASSERSTAND : GIESSEN AKTIVIERT by WebHook");
+      delay(1500); 
+      WriteToWaterControl ("done. Giessen aktiviert.");
+      println("done. Giessen aktiviert"); 
     }
-
   }
 
   if (String(data).startsWith("sleep_off"))
   {
-    WriteToDatabase("CONTROL", "SLEEP disabled by WebHook");
-            delay(1500); 
-    WriteToWaterControl ("done. Sleep is disabled."); 
     if (control.dontSleepSW == 0)
     {
       control.dontSleepSW = 1;
       EEPROM.put(0, control);
-      WriteToDatabase("CONTROL", "setting stored in EEPROM");      
+      WriteToDatabase("WEBHOOK", "SLEEP disabled by WebHook");
+      delay(1500); 
+      println("done. sleep deaktiviert");     
       }
-
+    delay(1500);      
+    WriteToWaterControl ("done. Sleep is disabled."); 
   }
 
   if (String(data).startsWith("sleep_on"))
   {
-    WriteToDatabase("CONTROL", "SLEEP enabled by WebHook");   
-            delay(1500); 
-    WriteToWaterControl ("done. Sleep is enabled."); 
     if (control.dontSleepSW == 1)
     {
       control.dontSleepSW = 0;
       EEPROM.put(0, control);
-      WriteToDatabase("CONTROL", "setting stored in EEPROM");  
+      WriteToDatabase("WEBHOOK", "SLEEP enabled by WebHook");   
+      delay(1500);           
+      WriteToDatabase("WEBHOOK", "setting stored in EEPROM");  
+      println("done. Sleep aktiviert");    
     }
-
+    delay(1500); 
+    WriteToWaterControl ("done. Sleep is enabled.");  
   }
 
   if (String(data).startsWith("100sec"))
   {
-    WriteToDatabase("CONTROL", "100sec set by WebHook");   
-            delay(1500); 
-    WriteToWaterControl ("done. 100sec stored."); 
     if (control.pumpe_count_down != 100)
     {
       control.pumpe_count_down = 100;
       EEPROM.put(0, control);
-      WriteToDatabase("CONTROL", "100sec stored in EEPROM"); 
+      WriteToDatabase("WEBHOOK", "100sec stored in EEPROM");
+       println("done. pumpe 100sec");     
     }
-
+    delay(1500); 
+    WriteToWaterControl ("done. 100sec stored."); 
   }
 
   if (String(data).startsWith("80sec"))
   {
-    WriteToDatabase("CONTROL","80sec set by WebHook");   
-            delay(1500); 
-    WriteToWaterControl ("done. 80sec stored.");           
     if (control.pumpe_count_down != 80)
     {
       control.pumpe_count_down = 80;
       EEPROM.put(0, control);
-      WriteToDatabase("CONTROL", "80sec stored in EEPROM");   
+      WriteToDatabase("WEBHOOK", "80sec stored in EEPROM");
+      println("done. pumpe 80sec");        
     }
+    delay(1500); 
+    WriteToWaterControl ("done. 80sec stored."); 
+  }
+
+  if (String(data).startsWith("giessen"))
+  {
+      WriteToDatabase("WEBHOOK", "Jetzt giessen");
+      delay(1500); 
+      WriteToWaterControl ("done. Jetzt giessen"); 
+      done_giessen = 0;
+      BlumenGiessen(1,0);
+      println("done. jetzt Giessen ");
 
   }
 
+  if (String(data).startsWith("clear"))
+  {
+      control.reserve_repetitions = 0;
+      EEPROM.put(0, control);
+      WriteToDatabase("WEBHOOK", "Reserve counter cleared");
+      delay(1500); 
+      WriteToWaterControl ("done. cleared."); 
+  }
+  // WriteToDatabase("WEBHOOK", "event handler completed"); 
 }
 /*---------------------------------------------------------------------
 report to database if DontSleepPin is set
@@ -805,25 +878,22 @@ void timeStamp()
 }
 
 /*---------------------------------------------------------------------
-print to serial port and to Blynk terminal
+print to serial port
 ---------------------------------------------------------------------*/
 void println(char *text)
 {
   timeStamp();
   Serial.println(text);
-
-
 }
 
 /*---------------------------------------------------------------------
-print to serial port and to Blynk terminal
+print to serial port
 ---------------------------------------------------------------------*/
 
 void println(String text)
 {
   timeStamp();
   Serial.println(text);
-
 }
 
 /*---------------------------------------------------------------------
@@ -833,18 +903,14 @@ void println(char *text, int data)
 {
   timeStamp();
   sprintf(buffer, "%s %d", text, data);
-
   Serial.println(buffer);
-
 }
 
 void println(char *text, String data)
 {
   timeStamp();
   sprintf(buffer, "%s %d", text, data.c_str());
-
   Serial.println(buffer);
-
 }
 
 #pragma endregion

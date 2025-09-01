@@ -32,7 +32,7 @@ void printStatus();
 void printSlowStatus();
 void hwInit();
 void deviceNameHandler(const char *topic, const char *data);
-void myWebHookHandler(const char *event, const char *data);
+void myWebHookControlHandler(const char *event, const char *data);
 int reportDontSleepPin();
 int checkDontSleepPin();
 int ledToggle(String command);
@@ -189,7 +189,7 @@ void setup()
     Particle.publish("particle/device/name");
 
     // Subscribe to the webHook integration response event
-    Particle.subscribe("hook-response/waterControl", myWebHookHandler, MY_DEVICES);
+    Particle.subscribe("hook-response/waterControl", myWebHookControlHandler, MY_DEVICES);
     Particle.publish("waterControl", buffer, PRIVATE);
     }
     else
@@ -291,7 +291,7 @@ void sleep(int minutes)
 
     // Subscribe to the integration response event
     Particle.subscribe("particle/device/name", deviceNameHandler);
-    Particle.subscribe("hook-response/waterControl", myWebHookHandler, MY_DEVICES);
+    Particle.subscribe("hook-response/waterControl", myWebHookControlHandler, MY_DEVICES);
     delay(500);
     Particle.publish("particle/device/name");
     delay(500);
@@ -652,7 +652,7 @@ void deviceNameHandler(const char *topic, const char *data)
 // --------------------------------------------------------------
 //  called if response from table "control" is recieved
 // --------------------------------------------------------------
-void myWebHookHandler(const char *event, const char *data)
+void myWebHookControlHandler(const char *event, const char *data)
 {
   // Handle the integration response
   println("Webhook received <" + String(data) + ">");

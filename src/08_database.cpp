@@ -8,6 +8,9 @@ Write to my database at www.carstenlueck.de
 ---------------------------------------------------------------------*/
 void WriteToDatabase ( char* status,  char* option)
 {
+    timeStamp();
+    Serial.printlnf(status," ",option);
+
     if (Particle.connected() == false)
     {
         Serial.printlnf("### WARNING : not connected to cloud. cannot write to database");
@@ -31,6 +34,9 @@ Write to my database at www.carstenlueck.de
 ---------------------------------------------------------------------*/
 void WriteToDatabase ( char* status,  char* option, int data)
 {
+    timeStamp();
+    Serial.printlnf(status," ",option," ",data);
+
     if (Particle.connected() == false)
     {
         Serial.printlnf("### WARNING : not connected to cloud. cannot write to database");
@@ -56,6 +62,9 @@ Write to my database at www.carstenlueck.de
 ---------------------------------------------------------------------*/
 void WriteToWaterControl (char* command)
 {
+    timeStamp();
+    Serial.printlnf("PUBLISH COMMAND :  ",command);
+
     if (Particle.connected() == false)
     {
         Serial.printlnf("### WARNING : not connected to cloud. cannot write to database");
