@@ -3,6 +3,7 @@
 6.July 2020 : added Reseve Pumpe. Platine mit Target erstellt und
              in Betrieb genommen.
 4.June 2023 : removed BLYNK functions
+19.11.2026: compiled and flashed using HP Omnibook Laptop
 ---------------------------------------------------------------------*/
 
 
