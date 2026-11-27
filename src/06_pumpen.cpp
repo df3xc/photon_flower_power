@@ -3,24 +3,52 @@
 /******************************************************/
 
 #include "Particle.h"
-#line 1 "d:/funkschalter_2018/src/06_pumpen.ino"
+#line 1 "c:/Users/carst/OneDrive/photon/flower_water_2025/src/06_pumpen.ino"
 
 #include "01_funk_schalter.h"
 #include "08_database.h"
 #include "04_rsl_switch.h"
 
-
-
 /*---------------------------------------------------------------------
-Pumpe des Wassertanks einschalten bzw. ausschalten
+ run one time after power on or HW reset.
 ---------------------------------------------------------------------*/
+
+void poweron_pumpen_test();
 int switch_pumpe_main(int new_state, int laufzeit);
 int switch_pumpe_reserve(int new_state, int laufzeit);
 int switch_pumpe_funk(int newState, int laufzeit);
 void CountDown();
 void BlumenGiessen(int now, int ts);
 void TankFuellen(int critical_level);
-#line 11 "d:/funkschalter_2018/src/06_pumpen.ino"
+#line 10 "c:/Users/carst/OneDrive/photon/flower_water_2025/src/06_pumpen.ino"
+void poweron_pumpen_test()
+
+{
+  pinMode(DO_PUMPE_MAIN, OUTPUT);
+  digitalWrite(DO_PUMPE_MAIN, 1);
+  WriteToDatabase("RESET", "TEST: HAUPT-PUMPE EINGESCHALTET : ", 0);
+  delay(6000);  
+  digitalWrite(DO_PUMPE_MAIN, 0);
+  WriteToDatabase("RESET", "TEST: HAUPT-PUMPE AUSGESCHALTET : ", 0);
+
+  pinMode(DO_PUMPE_RESERVE, OUTPUT);
+  digitalWrite(DO_PUMPE_RESERVE, 1);
+  WriteToDatabase("RESET", "TEST: RESERVE-PUMPE EINGESCHALTET : ", 0);
+  delay(4000);
+  digitalWrite(DO_PUMPE_RESERVE, 0);
+  WriteToDatabase("RESET", "TEST: RESERVE-PUMPE AUSGESCHALTET : ", 0);
+
+  conrad_rsl_switch_code(RSL2,1);
+  WriteToDatabase ( "RESET", "TEST: RSL2 eingeschaltet"); 
+  delay(4000);
+  conrad_rsl_switch_code(RSL2,0);
+  WriteToDatabase ( "RESET", "TEST: RSL2 ausgeschaltet"); 
+}
+
+
+/*---------------------------------------------------------------------
+Pumpe des Wassertanks einschalten bzw. ausschalten
+---------------------------------------------------------------------*/
 int switch_pumpe_main(int new_state, int laufzeit) // pumpe ein- oder aus
 {
     Serial.printlnf(" --------------------------------------------- ");
@@ -142,6 +170,10 @@ int switch_pumpe_funk(int newState, int laufzeit) // pumpe ein- oder aus
     else
     {
         conrad_rsl_switch_code(RSL2, AUS); // Dosen-Label RSL2
+        delay(1500);
+        conrad_rsl_switch_code(RSL2, AUS); // Dosen-Label RSL2
+        delay(1500); 
+        conrad_rsl_switch_code(RSL2, AUS); // Dosen-Label RSL2      
         st_funk_pumpe = OFF;
         tfunk_stop = 4000;
         WriteToDatabase("WASSER", "FUNK-PUMPE RSL2 AUSGESCHALTET ");
